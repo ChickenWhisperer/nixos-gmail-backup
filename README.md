@@ -72,22 +72,27 @@ offline:
 
 Don't point `backupDir` into `/tank/backups`: NixNAS keeps that
 dataset locked for all but a few minutes a night, so the backup
-couldn't write there. Give the mail its own dataset instead:
-
-```sh
-sudo zfs create -o mountpoint=/tank/gmail tank/gmail
-```
-
-and, if you want daily and monthly snapshots of it with the same
-schedule as your laptop backups, add this to `configuration.nix`:
+couldn't write there. Give the mail its own dataset with NixNAS's
+`datasets` option instead:
 
 ```nix
-services.sanoid.datasets."tank/gmail".useTemplate = [ "daily-only" ];
+nixnas.nas.datasets.gmail = { };   # tank/gmail, mounted at /tank/gmail
+
+services.gyb.accounts.personal = {
+  email = "you@gmail.com";
+  backupDir = "/tank/gmail/personal";
+  requireMountpoint = "/tank/gmail";
+};
 ```
 
+NixNAS creates `tank/gmail` at boot if it's missing and snapshots it
+daily and monthly on the same schedule as your laptop backups, so old
+versions are under `/tank/gmail/.zfs/snapshot/`. That option is new in
+NixNAS; on a NixNAS version without it, create the dataset by hand
+once with `sudo zfs create -o mountpoint=/tank/gmail tank/gmail`.
+
 That dataset is not encrypted, so anyone who takes the disks can read
-the mail. If that matters to you, create it with ZFS encryption and a
-key the NAS loads at boot.
+the mail.
 
 The NAS reboots at 04:00. A very large first backup may be cut off
 there; it simply carries on from where it stopped the next night.

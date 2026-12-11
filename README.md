@@ -115,10 +115,12 @@ From your laptop (adjust the file name and the NAS address):
 
 ```sh
 scp ~/Downloads/client_secret_*.json you@nas:/tmp/client.json
-ssh you@nas 'sudo install -D -m 600 /tmp/client.json /var/lib/gyb/personal/config/client_secrets.json && rm /tmp/client.json'
+ssh you@nas 'sudo install -D -m 600 -o gyb -g gyb /tmp/client.json /var/lib/gyb/personal/config/client_secrets.json && rm /tmp/client.json'
 ```
 
-The next step hands the file to the `gyb` user, which runs the backup.
+The file has to belong to the `gyb` user, which runs the backup. The
+`-o gyb -g gyb` does that, and the next step fixes it too if you copied
+it some other way.
 
 ### 4. Sign in once
 
@@ -176,6 +178,33 @@ sudo gyb-personal --action estimate
 
 A failed run shows as a failed unit (`systemctl --failed`). To be told
 about it, add your own `systemd.services.gyb-personal.onFailure`.
+
+## Troubleshooting
+
+**`ERROR: Please configure a project` with `[Errno 13] Permission denied: '.../client_secrets.json'`**
+
+gyb can't read the client file because it belongs to root, so it falls
+back to its generic message. Ignore its `create-project` suggestion;
+the file is fine. Give it to the `gyb` user and try again:
+
+```sh
+sudo chown -R gyb:gyb /var/lib/gyb/personal/config
+sudo gyb-personal --action estimate
+```
+
+Current versions of this module do that by themselves before every
+run, so you should only see this on a NAS that hasn't rebuilt since
+December 11, 2026.
+
+**`ERROR: Please configure a project` with `[Errno 2] No such file or directory`**
+
+There's no `client_secrets.json` in the config folder yet. Do
+[step 3](#3-put-the-client-file-on-the-machine).
+
+**`invalid_grant` in the nightly log**
+
+Google cancelled the sign-in; see
+[When the sign-in stops working](#when-the-sign-in-stops-working).
 
 ## If Personal isn't available
 

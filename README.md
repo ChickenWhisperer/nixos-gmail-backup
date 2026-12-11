@@ -252,3 +252,7 @@ you'd sign in again choosing option `0` in the menu.
 the units, checks the patched gyb and the setup messages, and scores the
 sandbox. `tests/vm.nix` boots a VM and runs the real service with
 made-up credentials. Neither talks to Google.
+
+## Licence
+
+MIT, like NixNAS. See `LICENSE`.

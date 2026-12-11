@@ -5,10 +5,17 @@
 # it slowly under emulation).
 #
 #   nix-build tests/vm.nix --argstr nixpkgs /path/to/nixpkgs
-{ nixpkgs ? <nixpkgs>, system ? builtins.currentSystem }:
+{
+  nixpkgs ? <nixpkgs>,
+  system ? builtins.currentSystem,
+}:
 
 let
-  pkgs = import (toString nixpkgs) { inherit system; config = { }; overlays = [ ]; };
+  pkgs = import (toString nixpkgs) {
+    inherit system;
+    config = { };
+    overlays = [ ];
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "gyb-backup";

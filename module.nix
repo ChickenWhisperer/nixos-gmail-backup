@@ -10,13 +10,31 @@
 # refresh token live in configDir (mode 0700, owned by the service user),
 # which you fill once by hand; see README.md.
 
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   inherit (lib)
-    mkOption mkIf types literalExpression escapeShellArg escapeShellArgs
-    filterAttrs mapAttrs' nameValuePair mapAttrsToList hasPrefix any
-    attrValues optional unique;
+    mkOption
+    mkIf
+    types
+    literalExpression
+    escapeShellArg
+    escapeShellArgs
+    filterAttrs
+    mapAttrs'
+    nameValuePair
+    mapAttrsToList
+    hasPrefix
+    any
+    attrValues
+    optional
+    unique
+    ;
 
   cfg = config.services.gyb;
 
@@ -42,67 +60,88 @@ let
   gybBin = "${gybPackage}/bin/gyb";
 
   # Sandboxing hides /home and /root unless a directory lives there.
-  pathsUnderHome = a:
-    any (p: hasPrefix "/home/" p || hasPrefix "/root/" p || p == "/home" || p == "/root")
-      [ a.backupDir a.configDir ];
-
-  gybArgs = a:
-    [
-      "--email" a.email
-      "--config-folder" a.configDir
-      "--local-folder" a.backupDir
+  pathsUnderHome =
+    a:
+    any (p: hasPrefix "/home/" p || hasPrefix "/root/" p || p == "/home" || p == "/root") [
+      a.backupDir
+      a.configDir
     ];
 
-  backupArgs = a:
-    [ "--action" "backup" "--search=${a.search}" ]
+  gybArgs = a: [
+    "--email"
+    a.email
+    "--config-folder"
+    a.configDir
+    "--local-folder"
+    a.backupDir
+  ];
+
+  backupArgs =
+    a:
+    [
+      "--action"
+      "backup"
+      "--search=${a.search}"
+    ]
     ++ optional a.spamTrash "--spam-trash"
     ++ a.extraArgs;
 
   # Runs as root, before gyb: refuses to write onto an unmounted disk,
   # then makes both folders (or fixes them) with the right owner and mode.
-  prepareScript = name: a: pkgs.writeShellScript "gyb-${name}-prepare" ''
-    set -eu
-    ${lib.optionalString (a.requireMountpoint != null) ''
-      if ! ${pkgs.util-linux}/bin/mountpoint -q ${escapeShellArg a.requireMountpoint}; then
-        echo "gyb-${name}: ${a.requireMountpoint} is not mounted, so the backup would land on the wrong disk. Not running." >&2
-        exit 1
-      fi
-    ''}
-    # Also resets owner and mode if the folder was made by hand.
-    for d in ${escapeShellArgs [ a.configDir a.backupDir ]}; do
-      ${pkgs.coreutils}/bin/install -d -m 0700 -o ${escapeShellArg cfg.user} -g ${escapeShellArg cfg.group} "$d"
-    done
-  '';
+  prepareScript =
+    name: a:
+    pkgs.writeShellScript "gyb-${name}-prepare" ''
+      set -eu
+      ${lib.optionalString (a.requireMountpoint != null) ''
+        if ! ${pkgs.util-linux}/bin/mountpoint -q ${escapeShellArg a.requireMountpoint}; then
+          echo "gyb-${name}: ${a.requireMountpoint} is not mounted, so the backup would land on the wrong disk. Not running." >&2
+          exit 1
+        fi
+      ''}
+      # Also resets owner and mode if the folder was made by hand.
+      for d in ${
+        escapeShellArgs [
+          a.configDir
+          a.backupDir
+        ]
+      }; do
+        ${pkgs.coreutils}/bin/install -d -m 0700 -o ${escapeShellArg cfg.user} -g ${escapeShellArg cfg.group} "$d"
+      done
+    '';
 
   # Runs as the service user. Stops with a readable message instead of
   # letting gyb fall into its interactive sign-in with no terminal.
-  backupScript = name: a: pkgs.writeShellScript "gyb-${name}-backup" ''
-    set -eu
-    if [ ! -s ${escapeShellArg "${a.configDir}/client_secrets.json"} ]; then
-      echo "gyb-${name}: no ${a.configDir}/client_secrets.json yet. Do the one-time setup in the README, then run: sudo gyb-${name} --action estimate" >&2
-      exit 1
-    fi
-    if [ ! -s ${escapeShellArg "${a.configDir}/${a.email}.cfg"} ]; then
-      echo "gyb-${name}: not signed in to ${a.email} yet. Run once: sudo gyb-${name} --action estimate" >&2
-      exit 1
-    fi
-    exec ${gybBin} ${escapeShellArgs (gybArgs a ++ backupArgs a)}
-  '';
+  backupScript =
+    name: a:
+    pkgs.writeShellScript "gyb-${name}-backup" ''
+      set -eu
+      if [ ! -s ${escapeShellArg "${a.configDir}/client_secrets.json"} ]; then
+        echo "gyb-${name}: no ${a.configDir}/client_secrets.json yet. Do the one-time setup in the README, then run: sudo gyb-${name} --action estimate" >&2
+        exit 1
+      fi
+      if [ ! -s ${escapeShellArg "${a.configDir}/${a.email}.cfg"} ]; then
+        echo "gyb-${name}: not signed in to ${a.email} yet. Run once: sudo gyb-${name} --action estimate" >&2
+        exit 1
+      fi
+      exec ${gybBin} ${escapeShellArgs (gybArgs a ++ backupArgs a)}
+    '';
 
   # The command you run by hand: same folders and account as the timer,
   # any gyb arguments you add. Default gyb action is "backup".
-  wrapper = name: a: pkgs.writeShellScriptBin "gyb-${name}" ''
-    set -eu
-    if [ "$(${pkgs.coreutils}/bin/id -u)" != 0 ]; then
-      echo "Run this with sudo: sudo gyb-${name} $*" >&2
-      exit 1
-    fi
-    ${prepareScript name a}
-    cd ${escapeShellArg a.configDir}
-    exec ${pkgs.util-linux}/bin/runuser -u ${escapeShellArg cfg.user} -- \
-      ${pkgs.coreutils}/bin/env HOME=${escapeShellArg a.configDir} \
-      ${gybBin} ${escapeShellArgs (gybArgs a)} "$@"
-  '';
+  wrapper =
+    name: a:
+    pkgs.writeShellScriptBin "gyb-${name}" ''
+      set -eu
+      if [ "$(${pkgs.coreutils}/bin/id -u)" != 0 ]; then
+        echo "Run this with sudo: sudo gyb-${name} $*" >&2
+        exit 1
+      fi
+      ${prepareScript name a}
+      cd ${escapeShellArg a.configDir}
+      exec ${pkgs.util-linux}/bin/runuser -u ${escapeShellArg cfg.user} -- \
+        ${pkgs.coreutils}/bin/env HOME=${escapeShellArg a.configDir} \
+        ${gybBin} ${escapeShellArgs (gybArgs a)} "$@"
+    '';
 
   accountModule = { name, ... }: {
     options = {
@@ -241,12 +280,16 @@ in
         assertion = hasPrefix "/" a.backupDir && hasPrefix "/" a.configDir && a.backupDir != a.configDir;
         message = "services.gyb.accounts.${name}: backupDir and configDir must be two different absolute paths.";
       }) enabledAccounts)
-      ++ [{
-        assertion =
-          let emails = map (a: lib.toLower a.email) (attrValues enabledAccounts);
-          in unique emails == emails;
-        message = "services.gyb.accounts: the same email address appears twice.";
-      }];
+      ++ [
+        {
+          assertion =
+            let
+              emails = map (a: lib.toLower a.email) (attrValues enabledAccounts);
+            in
+            unique emails == emails;
+          message = "services.gyb.accounts: the same email address appears twice.";
+        }
+      ];
 
     users.users = mkIf (cfg.user == "gyb") {
       gyb = {
@@ -260,61 +303,77 @@ in
 
     environment.systemPackages = mapAttrsToList wrapper enabledAccounts;
 
-    systemd.services = mapAttrs' (name: a: nameValuePair "gyb-${name}" {
-      description = "Back up Gmail for ${a.email} with gyb";
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-      # A rebuild during a long first backup should not kill it.
-      restartIfChanged = false;
-      environment.HOME = a.configDir;
-      serviceConfig = {
-        Type = "oneshot";
-        User = cfg.user;
-        Group = cfg.group;
-        ExecStartPre = "+${prepareScript name a}";
-        ExecStart = "${backupScript name a}";
-        # The first backup of a big mailbox can take many hours.
-        TimeoutStartSec = "infinity";
-        Nice = 10;
-        IOSchedulingClass = "idle";
-        UMask = "0077";
+    systemd.services = mapAttrs' (
+      name: a:
+      nameValuePair "gyb-${name}" {
+        description = "Back up Gmail for ${a.email} with gyb";
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        # A rebuild during a long first backup should not kill it.
+        restartIfChanged = false;
+        environment.HOME = a.configDir;
+        serviceConfig = {
+          Type = "oneshot";
+          User = cfg.user;
+          Group = cfg.group;
+          ExecStartPre = "+${prepareScript name a}";
+          ExecStart = "${backupScript name a}";
+          # The first backup of a big mailbox can take many hours.
+          TimeoutStartSec = "infinity";
+          Nice = 10;
+          IOSchedulingClass = "idle";
+          UMask = "0077";
 
-        # Sandboxing: gyb only needs the network and its two folders.
-        ReadWritePaths = [ "-${a.backupDir}" "-${a.configDir}" ];
-        ProtectSystem = "strict";
-        ProtectHome = if pathsUnderHome a then "read-only" else true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        NoNewPrivileges = true;
-        CapabilityBoundingSet = "";
-        AmbientCapabilities = "";
-        ProtectKernelTunables = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-        ProtectControlGroups = true;
-        ProtectClock = true;
-        ProtectHostname = true;
-        ProtectProc = "invisible";
-        ProcSubset = "pid";
-        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        LockPersonality = true;
-        RemoveIPC = true;
-        SystemCallArchitectures = "native";
-        SystemCallFilter = [ "@system-service" "~@privileged" ];
-      };
-    }) enabledAccounts;
+          # Sandboxing: gyb only needs the network and its two folders.
+          ReadWritePaths = [
+            "-${a.backupDir}"
+            "-${a.configDir}"
+          ];
+          ProtectSystem = "strict";
+          ProtectHome = if pathsUnderHome a then "read-only" else true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          AmbientCapabilities = "";
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectKernelLogs = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectProc = "invisible";
+          ProcSubset = "pid";
+          RestrictAddressFamilies = [
+            "AF_INET"
+            "AF_INET6"
+            "AF_UNIX"
+          ];
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          RemoveIPC = true;
+          SystemCallArchitectures = "native";
+          SystemCallFilter = [
+            "@system-service"
+            "~@privileged"
+          ];
+        };
+      }
+    ) enabledAccounts;
 
-    systemd.timers = mapAttrs' (name: a: nameValuePair "gyb-${name}" {
-      description = "Nightly Gmail backup for ${a.email}";
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnCalendar = a.schedule;
-        Persistent = true;
-        RandomizedDelaySec = "5min";
-      };
-    }) enabledAccounts;
+    systemd.timers = mapAttrs' (
+      name: a:
+      nameValuePair "gyb-${name}" {
+        description = "Nightly Gmail backup for ${a.email}";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = a.schedule;
+          Persistent = true;
+          RandomizedDelaySec = "5min";
+        };
+      }
+    ) enabledAccounts;
   };
 }

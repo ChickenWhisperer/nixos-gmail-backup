@@ -43,9 +43,11 @@ pkgs.testers.runNixOSTest {
     machine.succeed("""
       echo '{"installed":{"client_id":"1-a.apps.googleusercontent.com","client_secret":"x"}}' > /var/lib/gyb/personal/config/client_secrets.json
       echo '{"token":"x","refresh_token":"y","client_id":"1-a","client_secret":"x","token_expiry":"2000-01-01T00:00:00Z"}' > /var/lib/gyb/personal/config/someone@gmail.com.cfg
-      chown gyb:gyb /var/lib/gyb/personal/config/*
+      chmod 600 /var/lib/gyb/personal/config/*
     """)
     machine.fail("systemctl start gyb-personal.service")
+    # Copied in as root; the service hands them to the gyb user first.
+    machine.succeed("test \"$(stat -c '%U' /var/lib/gyb/personal/config/client_secrets.json)\" = gyb")
     journal = machine.succeed("journalctl -u gyb-personal -o cat")
     print(journal)
     # gyb read its config and tried to renew the token at Google, which

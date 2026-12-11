@@ -118,7 +118,7 @@ scp ~/Downloads/client_secret_*.json you@nas:/tmp/client.json
 ssh you@nas 'sudo install -D -m 600 /tmp/client.json /var/lib/gyb/personal/config/client_secrets.json && rm /tmp/client.json'
 ```
 
-The next step sets the right owner on it.
+The next step hands the file to the `gyb` user, which runs the backup.
 
 ### 4. Sign in once
 

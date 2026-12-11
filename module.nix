@@ -107,6 +107,10 @@ let
       }; do
         ${pkgs.coreutils}/bin/install -d -m 0700 -o ${escapeShellArg cfg.user} -g ${escapeShellArg cfg.group} "$d"
       done
+      # Files copied in with sudo (client_secrets.json) belong to root;
+      # hand everything in the small config folder to the service user.
+      ${pkgs.coreutils}/bin/chown -R ${escapeShellArg "${cfg.user}:${cfg.group}"} ${escapeShellArg a.configDir}
+      ${pkgs.coreutils}/bin/chmod -R go= ${escapeShellArg a.configDir}
     '';
 
   # Runs as the service user. Stops with a readable message instead of

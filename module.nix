@@ -308,7 +308,12 @@ in
       nameValuePair "gyb-${name}" {
         description = "Back up Gmail for ${a.email} with gyb";
         wants = [ "network-online.target" ];
-        after = [ "network-online.target" ];
+        # nixnas-datasets mounts NixNAS's extra datasets at boot; on
+        # machines without NixNAS the name simply matches no unit.
+        after = [
+          "network-online.target"
+          "nixnas-datasets.service"
+        ];
         # A rebuild during a long first backup should not kill it.
         restartIfChanged = false;
         environment.HOME = a.configDir;

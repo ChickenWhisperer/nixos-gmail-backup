@@ -30,36 +30,43 @@ else on the system.
 ## Add it to your configuration
 
 Like NixNAS, it's fetched from GitHub on every rebuild, so there is no
-copy in `/etc/nixos` and no extra channel:
+copy in `/etc/nixos` and no extra channel. On a NixNAS box, give the
+mail its own dataset with NixNAS's `datasets` option and point the
+backup into it:
 
 ```nix
 imports = [
   ./hardware-configuration.nix
-  (builtins.fetchTarball "https://github.com/ChickenWhisperer/NixNAS/archive/refs/heads/main.tar.gz")
-  (builtins.fetchTarball "https://github.com/ChickenWhisperer/nixos-gmail-backup/archive/refs/heads/main.tar.gz")
+  (builtins.fetchTarball "https://github.com/ChickenWhisperer/NixNAS/archive/refs/heads/main.tar.gz") # NixNAS
+  (builtins.fetchTarball "https://github.com/ChickenWhisperer/nixos-gmail-backup/archive/refs/heads/main.tar.gz") # Gmail backup
 ];
+
+nixnas.nas.datasets.gmail = { };   # tank/gmail, mounted at /tank/gmail
 
 services.gyb.accounts.personal = {
   email = "you@gmail.com";
-  backupDir = "/tank/gmail/personal";   # default: /var/lib/gyb/personal/mail
-  requireMountpoint = "/tank/gmail";    # don't run if the pool isn't mounted
+  backupDir = "/tank/gmail/personal";
+  requireMountpoint = "/tank/gmail";   # don't run if the pool isn't mounted
 };
 ```
 
-That `fetchTarball` line only works while the repository is public,
-because Nix downloads it without signing in to GitHub. While it's
-private, fetch it over SSH instead. This uses root's SSH key on the
-machine, which needs read access to the repo (for example as a
-read-only deploy key):
+NixNAS creates `tank/gmail` at boot (and on the next `nixos-rebuild
+switch`) and snapshots it daily and monthly like your laptop backups,
+so old versions are under `/tank/gmail/.zfs/snapshot/`. The backup
+waits for that step at boot. Don't point `backupDir` into
+`/tank/backups` instead: NixNAS keeps that dataset locked for all but a
+few minutes a night, so the backup couldn't write there.
 
-```nix
-(builtins.fetchGit { url = "git@github.com:ChickenWhisperer/nixos-gmail-backup.git"; ref = "main"; })
-```
+The `tank/gmail` dataset is not encrypted, so anyone who takes the
+disks can read the mail.
 
-The same rules as NixNAS apply: a rebuild needs GitHub (Nix reuses a
-download for an hour), whatever is on `main` reaches the machine at its
-next rebuild, and you can pin a commit so it stays put and works
-offline:
+On a machine without NixNAS, leave out the `nixnas` line, and
+`backupDir` defaults to `/var/lib/gyb/personal/mail`.
+
+The same rules as NixNAS apply to fetching from GitHub: a rebuild needs
+GitHub (Nix reuses a download for an hour), whatever is on `main`
+reaches the machine at its next rebuild, and you can pin a commit so it
+stays put and works offline:
 
 ```nix
 (builtins.fetchTarball {
@@ -67,32 +74,6 @@ offline:
   sha256 = "<hash>";  # nix-prefetch-url --unpack <that url>
 })
 ```
-
-### On the NixNAS box
-
-Don't point `backupDir` into `/tank/backups`: NixNAS keeps that
-dataset locked for all but a few minutes a night, so the backup
-couldn't write there. Give the mail its own dataset with NixNAS's
-`datasets` option instead:
-
-```nix
-nixnas.nas.datasets.gmail = { };   # tank/gmail, mounted at /tank/gmail
-
-services.gyb.accounts.personal = {
-  email = "you@gmail.com";
-  backupDir = "/tank/gmail/personal";
-  requireMountpoint = "/tank/gmail";
-};
-```
-
-NixNAS creates `tank/gmail` at boot if it's missing and snapshots it
-daily and monthly on the same schedule as your laptop backups, so old
-versions are under `/tank/gmail/.zfs/snapshot/`. That option is new in
-NixNAS; on a NixNAS version without it, create the dataset by hand
-once with `sudo zfs create -o mountpoint=/tank/gmail tank/gmail`.
-
-That dataset is not encrypted, so anyone who takes the disks can read
-the mail.
 
 The NAS reboots at 04:00. A very large first backup may be cut off
 there; it simply carries on from where it stopped the next night.

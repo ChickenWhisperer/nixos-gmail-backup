@@ -1,7 +1,8 @@
 # Boots a NixOS VM with the module and starts the real, sandboxed
 # service with made-up credentials. With no internet in the VM, gyb
-# should get as far as trying to reach Google and stop there with its
-# own network error, not a sandbox error.
+# should get as far as trying to reach Google and fail there, not on a
+# sandbox restriction. Needs KVM (or --option system-features kvm to run
+# it slowly under emulation).
 #
 #   nix-build tests/vm.nix --argstr nixpkgs /path/to/nixpkgs
 { nixpkgs ? <nixpkgs>, system ? builtins.currentSystem }:
@@ -40,8 +41,11 @@ pkgs.testers.runNixOSTest {
     machine.fail("systemctl start gyb-personal.service")
     journal = machine.succeed("journalctl -u gyb-personal -o cat")
     print(journal)
-    assert "ERROR:" in journal, "gyb did not reach its own error handling"
-    for bad in ["Traceback", "Bad system call", "Permission denied", "Read-only file system", "status=31/SYS"]:
+    # gyb read its config and tried to renew the token at Google, which
+    # the VM can't reach. (gyb 1.95 then trips over its own missing
+    # waitOnFailure helper instead of retrying; the next night retries.)
+    assert "Unable to find the server at oauth2.googleapis.com" in journal, "gyb did not get as far as the network"
+    for bad in ["Bad system call", "Permission denied", "Read-only file system", "status=31/SYS", "PermissionError"]:
         assert bad not in journal, f"sandbox problem: {bad}"
 
     # Unmounted backup disk: refuses and writes nothing.
